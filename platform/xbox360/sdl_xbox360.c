@@ -36,3 +36,12 @@ void SDL_Delay(Uint32 ms) {
   struct timespec wait = { (time_t)(ms / 1000), (long)(ms % 1000) * 1000000 };
   nanosleep(&wait, NULL);
 }
+
+#ifdef __XSDK__
+// newlib's clock() asks times(), which xsdk does not have. The engine only takes differences of it.
+clock_t clock(void) {
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return (clock_t)((uint64_t)now.tv_sec * CLOCKS_PER_SEC + (uint64_t)now.tv_nsec / (1000000000u / CLOCKS_PER_SEC));
+}
+#endif
