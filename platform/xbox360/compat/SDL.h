@@ -12,6 +12,11 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <limits.h>
+
+#ifndef SSIZE_MAX  // POSIX's, which newlib leaves out; recomp-persistence-core uses it
+#define SSIZE_MAX LONG_MAX
+#endif
 
 #ifdef __cplusplus
 extern "C" {

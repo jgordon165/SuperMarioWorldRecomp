@@ -149,7 +149,7 @@ def main():
     run(["cmake", "-S", HERE, "-B", out, "-G", "Ninja", f"-DCMAKE_TOOLCHAIN_FILE={xsdk / 'cmake/xsdk.cmake'}",
          f"-DXSDK_TOOLCHAIN={toolchain}", "-DCMAKE_BUILD_TYPE=Release", f"-DSMW_GENERATED_DIR={code}",
          f"-DSMW_X360_VERSION={args.version}", f"-DSMW_X360_KIND={name}"], env=env)
-    run(["cmake", "--build", out, "--parallel", args.jobs], env=env)
+    run(["cmake", "--build", out, "--parallel", args.jobs, "--", "-k", "0"], env=env)  # every error at once
     xex = out / "default.xex"
     print(f"{xex}: {xex.stat().st_size // 1024} KB")
     if not cart:
