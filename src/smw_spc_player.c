@@ -44,11 +44,11 @@ static void SmwSpcPlayer_Upload(SpcPlayer *p_in, const uint8_t *data) {
   Dsp_Write(p, FLG, 0x60);
   Dsp_Write(p, KOF, 0xff);
   for (;;) {
-    int numbytes = *(uint16 *)(data);
+    int numbytes = data[0] | data[1] << 8;
     if (numbytes == 0) {
       break;
     }
-    int target = *(uint16 *)(data + 2);
+    int target = data[2] | data[3] << 8;
     data += 4;
     do {
       p->ram[target++ & 0xffff] = *data++;
