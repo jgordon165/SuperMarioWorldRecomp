@@ -5,6 +5,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "smw_picture.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -19,6 +21,9 @@ bool x360_video_begin(void);
 // stretch: fill the display's width instead.
 void x360_video_screen(const uint32_t *pixels, uint32_t width, uint32_t height, uint32_t stride, float aspect,
 	bool smooth, bool stretch);
+// The same from the picture chip's tables: the GPU draws the SNES's picture from them at its own size (shaders/ppu_*.frag),
+// then that on the screen. Called again with a picture it has drawn, it only does the second.
+void x360_video_picture(const SmwPicture *picture, float aspect, bool smooth, bool stretch);
 void x360_video_text(int32_t x, int32_t y, uint32_t scale, uint32_t argb, const char *utf8);
 // Ends the frame: shows it at the next vblank; the next frame starts on clear_argb.
 void x360_video_end(uint32_t clear_argb);

@@ -41,7 +41,9 @@ README = """Super Mario World for the Xbox 360, version {version}
   Start                 pause                 Back          Select (the item in reserve)
 
   left stick click      picture: 4:3, square pixels, full screen
-  right stick click     smooth or sharp       LT + right stick click   frames a second
+  right stick click     smooth or sharp
+  LT + right stick      frames a second, and what each takes
+  LT + left stick       the picture drawn by the GPU (normal) or the CPU, to compare
   Back + Start, held    save and leave
 
 Saves are in saves/. To leave to Aurora, put a dashboard.txt beside default.xex with the path of its .xex, as

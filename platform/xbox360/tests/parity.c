@@ -1,17 +1,19 @@
 // Plays a cartridge without a screen and prints hashes of what it left, for comparing builds: the two byte orders, and
 // the recompiled program against the interpreter.
 //
-//   parity ROM FRAMES [--any] [--recompiled] [--picture FILE]
+//   parity ROM FRAMES [--any] [--recompiled] [--tables] [--picture FILE]
 //
 // --any: a cartridge other than the game's (tests/make_cart.py's made-up one). Each line: the frame, then the SNES's
 // work RAM, the picture and the sound since the line before. The picture and the samples are hashed by value, so a line
-// is the same on either byte order. --recompiled: fail unless the recompiled program is what runs. --picture writes the last frame as a PPM.
+// is the same on either byte order. --recompiled: fail unless the recompiled program is what runs. --tables: as
+// the console draws, the GPU's tables (smw_picture.h) in the picture's place. --picture writes the last frame as a PPM.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
 #include "smw_host.h"
+#include "smw_picture.h"
 
 extern uint8_t g_ram[];
 
@@ -30,13 +32,30 @@ static uint16_t buttons(int frame) {
   return b;
 }
 
+static uint64_t hash_words(uint64_t h, const uint16_t *words, int count) {
+  for (int i = 0; i < count; i++) h = hash(h, words[i]);
+  return h;
+}
+
+static uint64_t hash_tables(uint64_t h) {
+  const SmwPicture *p = &g_smw_picture;
+  for (int y = 0; y < SMW_LINES; y++) {
+    h = hash(hash(h, p->kind[y]), p->vram[y]);
+    for (int i = 0; i < SMW_LINE_TEXELS * 4; i++) h = hash(h, p->lines[y][i / 4][i % 4]);
+  }
+  h = hash_words(h, p->sprites[0], p->sprite_rows * 256), h = hash_words(h, p->masks[0], p->mask_rows * 256);
+  h = hash_words(h, p->palettes[0], p->palette_rows * 256);
+  return hash_words(h, p->video[p->vram[0]], SMW_VRAM_WORDS);
+}
+
 int main(int argc, char **argv) {
-  if (argc < 3) { fprintf(stderr, "parity ROM FRAMES [--any] [--recompiled] [--picture FILE]\n"); return 2; }
+  if (argc < 3) { fprintf(stderr, "parity ROM FRAMES [--any] [--recompiled] [--tables] [--picture FILE]\n"); return 2; }
   bool any = false, recompiled = false;
   const char *picture = NULL;
   for (int i = 3; i < argc; i++) {
     if (!strcmp(argv[i], "--any")) any = true;
     else if (!strcmp(argv[i], "--recompiled")) recompiled = true;
+    else if (!strcmp(argv[i], "--tables")) g_smw_picture_mode = SMW_PICTURE_TABLES;
     else if (!strcmp(argv[i], "--picture") && i + 1 < argc) picture = argv[++i];
   }
   char error[256] = "";
@@ -68,7 +87,8 @@ int main(int argc, char **argv) {
       uint64_t ram = kStart, screen = kStart;
       for (int i = 0; i < 0x20000; i++) ram = hash(ram, g_ram[i]);
       const uint32_t *p = smw_host_pixels();
-      for (int i = 0; i < SMW_WIDTH * SMW_HEIGHT; i++) screen = hash(screen, p[i] & 0xffffff);
+      if (g_smw_picture_mode == SMW_PICTURE_TABLES) screen = hash_tables(screen);
+      else for (int i = 0; i < SMW_WIDTH * SMW_HEIGHT; i++) screen = hash(screen, p[i] & 0xffffff);
       printf("%d ram %016llx picture %016llx sound %016llx\n", f, (unsigned long long)ram, (unsigned long long)screen,
              (unsigned long long)sound);
     }

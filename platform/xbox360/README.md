@@ -24,8 +24,22 @@ checked by SHA-256 (`rom_identity.txt`).
 | LB RB, LT RT | L, R |
 | Start / Back | Start / Select |
 | Left stick click | picture: 4:3, square pixels, full screen |
-| Right stick click | smooth or sharp; with LT held, frames a second |
+| Right stick click | smooth or sharp; with LT held, frames a second and what each takes |
+| LT + left stick click | the picture drawn by the GPU (normal) or the CPU, to compare |
 | Back + Start, held | save and leave |
+
+## The picture
+
+The GPU runs the SNES's picture chip. For each of the 224 lines `smw_picture.c` keeps the registers as they were when the
+line was drawn, its sprites, and where its windows let each layer show; `video_xenos.c` gives those and the SNES's video
+memory, as it is, to `shaders/ppu_tiles.frag` (mode 1) or `ppu_mode7.frag`, which look up each pixel's tiles, pick the
+one in front and do the colour math at 256x224. A second pass puts that on the screen. The CPU draws no pixels; a line in
+a mode the game doesn't use would be drawn by the engine and passed on.
+
+`tests/picture_test.c` runs the same shaders on a PC's OpenGL against the engine's renderer, every pixel, on made-up
+states and on the game; `tests/xenos_picture.py` runs the compiled microcode in xost's simulator, some pixels of each.
+
+The game logs its speed in `default.log` every ten seconds for the first five minutes.
 
 ## Two kinds of build
 
@@ -75,6 +89,7 @@ both at the end. With `SMW_ROMS_REPO` set, `xbox360.yml` also plays the real gam
 | --- | --- |
 | `main.cpp` | the console's program: pads, sound thread, messages, leaving |
 | `video_xenos.c`, `shaders/` | the picture and text through the GPU |
+| `smw_picture.c` | each line's state as tables for the shaders |
 | `smw_host.c` | ROM, frames, sound and saves, for any frontend that owns its loop; the tests use it too |
 | `engine_sources.cmake` | what is taken from `snesrecomp/` and `src/` |
 | `compat/SDL.h`, `sdl_xbox360.c` | the few SDL calls the engine makes, without SDL |

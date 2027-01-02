@@ -2,6 +2,7 @@ name: Xbox 360 checks
 # The Xbox 360 port (platform/xbox360/README.md):
 #   big-endian   a made-up test cartridge, interpreted and recompiled, on the PC and on 32-bit big-endian PowerPC (the
 #                console's byte order and word size, under qemu): the same work RAM, picture and sound
+#                Also the picture's shaders on Mesa's software OpenGL: every pixel as the engine draws it
 #   xex          default.xex built without a ROM and uploaded as an artifact: it holds no game code, and interprets the
 #                player's ROM
 #   rom-parity   only when SMW_ROMS_REPO is set: the game itself, recompiled, on both byte orders
@@ -29,7 +30,8 @@ jobs:
       - name: The PowerPC cross compiler and qemu
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build g++-powerpc-linux-gnu qemu-user-static
+          sudo apt-get install -y ninja-build g++-powerpc-linux-gnu qemu-user-static \
+            libegl-dev libopengl-dev libgl-dev libegl-mesa0 libgl1-mesa-dri
       - name: The test cartridge, and its recompiled program
         run: |
           python3 platform/xbox360/tests/make_cart.py cart.sfc
@@ -57,6 +59,16 @@ jobs:
           tail -1 rec-be.txt
           diff int-le.txt int-be.txt
           diff rec-le.txt rec-be.txt
+      - name: As the console draws - the same RAM and sound, and the same tables for the GPU
+        run: |
+          build/le-recompiled/parity cart.sfc 1200 --any --recompiled --tables > tables-le.txt
+          qemu-ppc-static build/be-recompiled/parity cart.sfc 1200 --any --recompiled --tables > tables-be.txt
+          diff tables-le.txt tables-be.txt
+          diff <(sed 's/ picture [0-9a-f]*//' rec-le.txt) <(sed 's/ picture [0-9a-f]*//' tables-le.txt)
+      - name: The picture's shaders - every pixel as the engine draws it
+        run: |
+          build/le-recompiled/picture_test build/le-recompiled/shaders random 10000 "$GITHUB_RUN_NUMBER"
+          build/le-recompiled/picture_test "$PWD/build/le-recompiled/shaders" cart.sfc 600 --any
       - name: The same RAM and picture from the recompiler and the interpreter
         # (not the sound's samples: recompiled code reaches the sound chip a block at a time, not an instruction)
         run: diff <(sed 's/ sound .*//' int-le.txt) <(sed 's/ sound .*//' rec-le.txt)
@@ -76,7 +88,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential ninja-build cmake python3 curl xz-utils bzip2 texinfo bison flex \
-            libgmp-dev libmpfr-dev libmpc-dev glslang-tools
+            libgmp-dev libmpfr-dev libmpc-dev glslang-tools \
+            libegl-dev libopengl-dev libgl-dev libegl-mesa0 libgl1-mesa-dri
       - name: The xsdk toolchain from the cache
         id: toolchain
         uses: actions/cache/restore@v4
@@ -99,6 +112,14 @@ jobs:
           python3 platform/xbox360/build.py --cart cart.sfc --jobs 4
           "$XSDK_TOOLCHAIN/bin/powerpc-xsdk-elf-nm" platform/xbox360/build/console-cart/default > symbols.txt
           grep snes_program_module_register_generated symbols.txt   # linked in, or it would be interpreted
+      - name: The picture's shaders as Xenos microcode, in xost's simulator
+        run: |
+          cmake -S platform/xbox360 -B build/pc -G Ninja \
+            -DSMW_GENERATED_DIR="$PWD/platform/xbox360/build/code-interpreted"
+          cmake --build build/pc --target picture_test
+          mkdir dumps
+          build/pc/picture_test build/pc/shaders random 60 "$GITHUB_RUN_NUMBER" --dump "$PWD/dumps"
+          python3 platform/xbox360/tests/xenos_picture.py --shaders build/pc/shaders dumps --pixels 100
       - uses: actions/upload-artifact@v4
         with:
           name: smw-xbox360-interpreted
@@ -135,13 +156,14 @@ jobs:
       - name: The PowerPC cross compiler and qemu
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build g++-powerpc-linux-gnu qemu-user-static
+          sudo apt-get install -y ninja-build g++-powerpc-linux-gnu qemu-user-static \
+            libegl-dev libopengl-dev libgl-dev libegl-mesa0 libgl1-mesa-dri
       - name: Recompile the game and build it for both
         run: |
           python3 platform/xbox360/build.py --generate-only "$RUNNER_TEMP/code" --rom rom-source/smw.sfc
           gen="-DSMW_GENERATED_DIR=$RUNNER_TEMP/code"
           cmake -S platform/xbox360 -B "$RUNNER_TEMP/le" -G Ninja "$gen"
-          cmake --build "$RUNNER_TEMP/le" --target parity
+          cmake --build "$RUNNER_TEMP/le" --target parity picture_test
           cmake -S platform/xbox360 -B "$RUNNER_TEMP/be" -G Ninja "$gen" \
             -DCMAKE_TOOLCHAIN_FILE="$PWD/platform/xbox360/cmake/ppc-linux-qemu.cmake"
           cmake --build "$RUNNER_TEMP/be" --target parity
@@ -151,6 +173,8 @@ jobs:
           qemu-ppc-static "$RUNNER_TEMP/be/parity" rom-source/smw.sfc 3600 --recompiled > be.txt
           tail -1 le.txt
           diff le.txt be.txt
+      - name: The GPU's picture of the game - every pixel as the engine draws it
+        run: '"$RUNNER_TEMP/le/picture_test" "$RUNNER_TEMP/le/shaders" rom-source/smw.sfc 7200'
       - name: Remove the ROM and everything made from it
         if: always()
         run: rm -rf rom-source "$RUNNER_TEMP/code" "$RUNNER_TEMP/le" "$RUNNER_TEMP/be"
