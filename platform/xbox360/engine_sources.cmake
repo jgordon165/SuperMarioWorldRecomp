@@ -53,7 +53,7 @@ set(SMW_DEFINITIONS
     SNESRECOMP_STANDARD_REVIEW=0 SNESRECOMP_PPU_8BPP_HLE=1 SNESRECOMP_DSP1_HLE=1 SNESRECOMP_APU_NATIVE=1
     SNESRECOMP_DSP_NATIVE_MIX=1 SNESRECOMP_INTERP_FUSED_ROM_READ=1 SNESRECOMP_PPU_SPAN_RENDERER=1
     SNESRECOMP_LEGACY_MODE7_NATIVE=1 SNESRECOMP_SA1_TIMER_NATIVE=1 SNESRECOMP_SUPERFX_IDLE_NATIVE=1
-    SNESRECOMP_CRC32_SLICES=8 SYSTEM_VOLUME_MIXER_AVAILABLE=0 SMW_DISABLE_LM=1 SMW_RASTER_TRACK_WRITES=1)
+    SNESRECOMP_CRC32_SLICES=8 SNESRECOMP_PPU_DMA_HISTORY=0 SNESRECOMP_FRAME_FINGERPRINTS=0 SYSTEM_VOLUME_MIXER_AVAILABLE=0 SMW_DISABLE_LM=1 SMW_RASTER_TRACK_WRITES=1)
 
 # smw_add_game(<library> <generated dir>): the whole game as a static library. The generated directory holds funcs.h
 # and, recompiled from a ROM, the program; without the program the interpreter runs the ROM (gen_none.c).
@@ -73,7 +73,10 @@ function(smw_add_game target generated)
   add_library(${target}_program OBJECT ${_program})
   add_library(${target} STATIC ${SMW_ENGINE_SOURCES} ${SMW_GAME_SOURCES}
       "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/host_stubs.c" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/sdl_xbox360.c"
-      "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/smw_host.c")
+      "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/smw_host.c" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/smw_picture.c")
+  # The game's frame hands each line to smw_picture.c, which has the engine draw it or keeps what the GPU needs.
+  set_source_files_properties("${SMW_ROOT}/src/smw_rtl.c" PROPERTIES COMPILE_DEFINITIONS
+      "ppu_runLine=smw_picture_run_line")
   foreach(_t IN ITEMS ${target} ${target}_program)
     target_include_directories(${_t} PUBLIC "${generated}" ${SMW_INCLUDES})
     target_compile_definitions(${_t} PUBLIC ${SMW_DEFINITIONS})
@@ -83,4 +86,15 @@ function(smw_add_game target generated)
         -fno-strict-aliasing -ffunction-sections -fdata-sections)
   endforeach()
   target_sources(${target} INTERFACE $<TARGET_OBJECTS:${target}_program>)
+endfunction()
+
+# smw_picture_shaders(<folder>): the picture's shaders, each a whole file, with the part they share put in: xsdk's
+# build and OpenGL both take a shader as one.
+function(smw_picture_shaders folder)
+  set(from "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/shaders")
+  file(READ "${from}/ppu_common.glsl" PPU_COMMON)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${from}/ppu_common.glsl")
+  foreach(_s ppu.vert ppu_tiles.frag ppu_mode7.frag ppu_pixels.frag)
+    configure_file("${from}/${_s}" "${folder}/${_s}" @ONLY)
+  endforeach()
 endfunction()

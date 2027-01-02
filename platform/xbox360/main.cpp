@@ -3,7 +3,7 @@
 //
 // Threads, by hardware thread (xsdk places a new thread on its creator's, so each moves itself; xsdk docs/GUIDE.md,
 // "Threads and where they run"):
-//   0  main: the game and the GPU
+//   0  main: the game, and handing its picture to the GPU
 //   4  audio: feeding the kernel's driver, which calls back on hardware thread 4 too
 //
 // Files are beside the .xex, on game: (the folder it was started from):
@@ -184,7 +184,14 @@ int main() {
     bool connected2 = false, show_fps = false, smooth = true;
     size_t view = 0;
     uint16_t last_buttons = 0;
-    char fps_text[32] = "", message[48] = "";
+    char fps_text[96] = "", message[48] = "";
+    // Milliseconds of the last second's frames: the game's own work, giving its picture to the GPU, the longest game frame
+    double game_ms = 0, draw_ms = 0, worst_ms = 0;
+    int reports = 0;
+    const auto ms_since = [](clock::time_point start) {
+        return std::chrono::duration<double, std::milli>(clock::now() - start).count();
+    };
+    g_smw_picture_mode = SMW_PICTURE_TABLES;
     double owed = 0;
 
     for (;;) {
@@ -202,8 +209,14 @@ int main() {
             const uint16_t pressed = uint16_t(pad.buttons & ~last_buttons);
             last_buttons = pad.buttons;
             if (pressed & x360::kLeftThumb) {
-                view = (view + 1) % (sizeof kViews / sizeof kViews[0]);
-                std::snprintf(message, sizeof message, "%s", kViews[view].name);
+                if (pad.left_trigger >= x360::kTriggerPressed) { // to compare the two
+                    const bool gpu = g_smw_picture_mode == SMW_PICTURE_SOFTWARE;
+                    g_smw_picture_mode = gpu ? SMW_PICTURE_TABLES : SMW_PICTURE_SOFTWARE;
+                    std::snprintf(message, sizeof message, "Picture drawn by the %s", gpu ? "GPU" : "CPU");
+                } else {
+                    view = (view + 1) % (sizeof kViews / sizeof kViews[0]);
+                    std::snprintf(message, sizeof message, "%s", kViews[view].name);
+                }
                 message_left = 90;
             }
             if (pressed & x360::kRightThumb) {
@@ -221,8 +234,12 @@ int main() {
             // One game frame a vblank; where the game itself took longer (a level's load), its picture stays up as long
             if (hold > 0) --hold;
             else {
+                const auto start = clock::now();
                 smw_host_frame(x360::snes_pad(pad), connected2 ? x360::snes_pad(pad2) : 0,
                                (connected ? 1u : 0u) | (connected2 ? 2u : 0u));
+                const double ms = ms_since(start);
+                game_ms += ms;
+                if (ms > worst_ms) worst_ms = ms;
                 owed += smw_host_frame_periods() - 1.0;
                 if (owed >= 1.0) { hold = owed > 30.0 ? 30 : int(owed); owed -= int(owed); }
                 if (owed < 0) owed = 0;
@@ -235,12 +252,22 @@ int main() {
         }
 
         if (!x360_video_begin()) break;
-        x360_video_screen(smw_host_pixels(), SMW_WIDTH, SMW_HEIGHT, SMW_WIDTH, kViews[view].aspect, smooth,
-                          kViews[view].stretch);
+        const auto draw_start = clock::now();
+        if (g_smw_picture_mode == SMW_PICTURE_SOFTWARE)
+            x360_video_screen(smw_host_pixels(), SMW_WIDTH, SMW_HEIGHT, SMW_WIDTH, kViews[view].aspect, smooth,
+                              kViews[view].stretch);
+        else x360_video_picture(&g_smw_picture, kViews[view].aspect, smooth, kViews[view].stretch);
+        draw_ms += ms_since(draw_start);
         const auto now = clock::now();
         const double seconds = std::chrono::duration<double>(now - fps_start).count();
         if (seconds >= 1.0) {
-            std::snprintf(fps_text, sizeof fps_text, "%.1f fps", fps_frames / seconds);
+            const int n = fps_frames ? fps_frames : 1;
+            std::snprintf(fps_text, sizeof fps_text, "%.1f fps  game %.1f ms (most %.1f)  picture %.1f ms  %s",
+                          fps_frames / seconds, game_ms / n, worst_ms, draw_ms / n,
+                          smw_host_recompiled() ? "recompiled" : "interpreted");
+            // The first minutes' speed, for the log: every tenth second
+            if (reports < 300 && reports++ % 10 == 9) xsdk_log_write("smw: %s", fps_text);
+            game_ms = draw_ms = worst_ms = 0;
             fps_frames = 0;
             fps_start = now;
         }
