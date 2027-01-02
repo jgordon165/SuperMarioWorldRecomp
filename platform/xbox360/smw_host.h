@@ -25,7 +25,7 @@ uint8_t *smw_host_read_rom(const char *path, size_t *size, char *error, size_t e
 // audio_rate: what smw_host_audio is asked for. False with `error` filled in if it can't.
 bool smw_host_start(const uint8_t *rom, size_t size, int audio_rate, char *error, size_t error_size);
 
-// Whether the recompiled program runs; false where the interpreter does.
+// Whether the recompiled program runs; false where smw_cpu.c runs the ROM's.
 bool smw_host_recompiled(void);
 
 // One game frame with the pads' buttons (connected: bit 0 player 1, bit 1 player 2), and its picture.

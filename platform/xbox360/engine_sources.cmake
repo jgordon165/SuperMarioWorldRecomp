@@ -73,7 +73,8 @@ function(smw_add_game target generated)
   add_library(${target}_program OBJECT ${_program})
   add_library(${target} STATIC ${SMW_ENGINE_SOURCES} ${SMW_GAME_SOURCES}
       "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/host_stubs.c" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/sdl_xbox360.c"
-      "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/smw_host.c" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/smw_picture.c")
+      "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/smw_host.c" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/smw_picture.c"
+      "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/smw_cpu.c")
   # The game's frame hands each line to smw_picture.c, which has the engine draw it or keeps what the GPU needs.
   set_source_files_properties("${SMW_ROOT}/src/smw_rtl.c" PROPERTIES COMPILE_DEFINITIONS
       "ppu_runLine=smw_picture_run_line")

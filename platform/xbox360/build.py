@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build default.xex for the Xbox 360 and lay out the folder for the console.
 
-  python3 platform/xbox360/build.py                     without a ROM: the game is interpreted (slower)
-  python3 platform/xbox360/build.py --rom smw.sfc       recompiled from your ROM
+  python3 platform/xbox360/build.py                     the usual build: no ROM; the console runs the one in data/
+  python3 platform/xbox360/build.py --rom smw.sfc       the game's program recompiled from your ROM into the .xex
   python3 platform/xbox360/build.py --generate-only DIR [--rom FILE | --cart FILE]
                                                         only funcs.h and, from a ROM, the recompiled program, into DIR
 
@@ -51,7 +51,7 @@ usb:\\Aurora\\Aurora.xex. The log is default.log.
 """
 KINDS = {
     "recompiled": "The game's program is recompiled from your ROM. This build holds the game's code: keep it to yourself.",
-    "interpreted": "Built without a ROM: your ROM's program is interpreted, slower than a build recompiled from it.",
+    "interpreted": "This build holds no game code or data: it runs the ROM you put in its data folder.",
 }
 
 
@@ -107,7 +107,7 @@ def package(xex, xsdk, build, kind, version):
     (stage / "data/PUT_SMW_SFC_HERE.txt").write_text(
         "Your own Super Mario World (USA) ROM goes here, named smw.sfc.\n", newline="\r\n")
     (stage / "saves/.keep").write_text("")
-    archive = out / f"smw-{kind}-{version}-xbox360.zip"
+    archive = out / f"smw-{'recompiled-' if kind == 'recompiled' else ''}{version}-xbox360.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
         for path in sorted(stage.rglob("*")):
             if path.is_file():

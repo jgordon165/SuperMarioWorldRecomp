@@ -175,7 +175,7 @@ int main() {
         show_message("The game did not start", error, "");
         leave(1);
     }
-    xsdk_log_write("smw: the game is %s", smw_host_recompiled() ? "recompiled" : "interpreted");
+    xsdk_log_write("smw: the game is %s", smw_host_recompiled() ? "recompiled" : "run from the ROM");
     g_audio.open(); // without sound the game still plays
 
     using clock = std::chrono::steady_clock;
@@ -264,7 +264,7 @@ int main() {
             const int n = fps_frames ? fps_frames : 1;
             std::snprintf(fps_text, sizeof fps_text, "%.1f fps  game %.1f ms (most %.1f)  picture %.1f ms  %s",
                           fps_frames / seconds, game_ms / n, worst_ms, draw_ms / n,
-                          smw_host_recompiled() ? "recompiled" : "interpreted");
+                          smw_host_recompiled() ? "recompiled" : "from the ROM");
             // The first minutes' speed, for the log: every tenth second
             if (reports < 300 && reports++ % 10 == 9) xsdk_log_write("smw: %s", fps_text);
             game_ms = draw_ms = worst_ms = 0;
