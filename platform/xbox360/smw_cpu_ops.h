@@ -244,15 +244,20 @@ static void RUN(Fast *f) {
         break;
       }
       case 0xfc: {
-        const uint32_t table = WORD(op + 1) + x;
+        // The operand's high byte is fetched after the push, which may have written it
+        uint32_t table = op[1], high;
         PUSH16((pc + 2) & 0xffff);
+        READ8(high, pb | ((pc + 2) & 0xffff));
+        table += (high << 8) + x;
         READ16(pc, pb | (table & 0xffff), pb | ((table + 1) & 0xffff));
         break;
       }
       case 0x20: { const uint32_t to = WORD(op + 1); PUSH16((pc + 2) & 0xffff); pc = to; break; }
       case 0x22: {
-        const uint32_t to = WORD(op + 1), bank = op[3];
+        const uint32_t to = WORD(op + 1);
+        uint32_t bank;
         PUSH8(pb >> 16);
+        READ8(bank, pb | ((pc + 3) & 0xffff));  // fetched after that push, which may have written it
         PUSH16((pc + 3) & 0xffff);
         pc = to;
         SET_BANK(bank);

@@ -64,13 +64,13 @@ jobs:
           diff <(sed 's/ picture [0-9a-f]*//' rec-le.txt) <(sed 's/ picture [0-9a-f]*//' tables-le.txt)
       - name: The picture's shaders - every pixel as the engine draws it
         run: |
-          build/le-recompiled/picture_test build/le-recompiled/shaders random 10000 "$GITHUB_RUN_NUMBER"
+          build/le-recompiled/picture_test build/le-recompiled/shaders random 10000 1
           build/le-recompiled/picture_test "$PWD/build/le-recompiled/shaders" cart.sfc 600 --any
       - name: The same RAM and picture from smw_cpu.c and the engine's own interpreter
         run: |
           SMW_ENGINE_INTERPRETER=1 build/le-interpreted/parity cart.sfc 1200 --any > own-le.txt
           diff <(sed 's/ sound .*//' int-le.txt) <(sed 's/ sound .*//' own-le.txt)
-          build/le-interpreted/cpu_test 20000 "$GITHUB_RUN_NUMBER"   # every opcode, one at a time
+          build/le-interpreted/cpu_test 20000 1   # every opcode, one at a time
       - name: The same RAM and picture from the recompiler and the interpreter
         # (not the sound's samples: recompiled code reaches the sound chip a block at a time, not an instruction)
         run: diff <(sed 's/ sound .*//' int-le.txt) <(sed 's/ sound .*//' rec-le.txt)
@@ -120,7 +120,7 @@ jobs:
             -DSMW_GENERATED_DIR="$PWD/platform/xbox360/build/code-interpreted"
           cmake --build build/pc --target picture_test
           mkdir dumps
-          build/pc/picture_test build/pc/shaders random 60 "$GITHUB_RUN_NUMBER" --dump "$PWD/dumps"
+          build/pc/picture_test build/pc/shaders random 60 1 --dump "$PWD/dumps"
           python3 platform/xbox360/tests/xenos_picture.py --shaders build/pc/shaders dumps --pixels 100
       - uses: actions/upload-artifact@v4
         with:

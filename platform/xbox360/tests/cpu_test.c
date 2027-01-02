@@ -64,6 +64,8 @@ int main(int argc, char **argv) {
       uint32_t pc24 = rnd() >> 8;
       if (rnd() >> 8 & 1) pc24 = (pc24 & 0xffe000) | 0x1ffb | (rnd() >> 8 & 7);  // across pages and banks
       pc24 &= 0xffffff;
+      // And the stack on the instruction itself: what it pushes may be what it has yet to fetch
+      if ((rnd() >> 8 & 15) == 0) pc24 &= 0xffff, cpu.S = (uint16_t)(pc24 + (rnd() >> 8 & 7));
       in->a = cpu.A, in->x = cpu.X, in->y = cpu.Y, in->sp = cpu.S, in->dp = cpu.D, in->db = cpu.DB;
       in->pc = (uint16_t)pc24, in->k = (uint8_t)(pc24 >> 16), in->e = false;
       interp816_setFlags(in, cpu.P);
