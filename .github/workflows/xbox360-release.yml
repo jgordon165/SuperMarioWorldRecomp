@@ -1,14 +1,7 @@
 name: Xbox 360 release
-# A playable .xex recompiled from your ROM, published as a release of a PRIVATE repository of yours. It holds the game's
-# code, so it never goes into this repository, its releases or its workflow artifacts: the job refuses a public
-# repository. The package has an empty data folder: you put your smw.sfc there on the console.
-#
-# Set up once, in Settings > Secrets and variables > Actions (platform/xbox360/README.md, "The pipeline"):
-#   variable SMW_ROMS_REPO      private repository with smw.sfc (USA) at its root
-#   variable SMW_RELEASE_REPO   private repository the releases go to
-#   secret   SMW_ROMS_TOKEN     a fine-grained token: Contents read on SMW_ROMS_REPO
-#   secret   SMW_RELEASE_TOKEN  a fine-grained token: Contents read and write on SMW_RELEASE_REPO
-# Then push a tag xbox360-v1.2.3, or run this workflow by hand with a version.
+# Builds default.xex and publishes it as a release of this repository. No ROM is used: the package holds no game code or
+# data, and the player puts their own smw.sfc in its data folder. Run it by hand with a version, or push a tag
+# xbox360-v1.2.3. Nothing to set up.
 on:
   push:
     tags: ['xbox360-v*']
@@ -19,22 +12,22 @@ on:
         required: true
         default: '0.1.0'
 permissions:
-  contents: read
+  contents: write   # the release
 concurrency:
   group: xbox360-release
   cancel-in-progress: false
 jobs:
   release:
     runs-on: ubuntu-24.04
-    timeout-minutes: 350
+    timeout-minutes: 180
     env:
       XSDK_TOOLCHAIN: /home/runner/xsdk-gcc
-      ROMS_REPO: ${{ vars.SMW_ROMS_REPO }}
-      RELEASE_REPO: ${{ vars.SMW_RELEASE_REPO }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - name: Version
         id: version
         env:
+          GH_TOKEN: ${{ github.token }}
           INPUT_VERSION: ${{ inputs.version }}
           REF_NAME: ${{ github.ref_name }}
         run: |
@@ -42,34 +35,15 @@ jobs:
           if ! printf '%s' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
             echo "::error::the version must be three numbers, as 1.2.3 (got '$v')"; exit 1
           fi
+          if gh release view "xbox360-v$v" > /dev/null 2>&1; then
+            echo "::error::xbox360-v$v is released already: give the next version"; exit 1
+          fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
-      - name: Both repositories are private, and neither is this one
-        env:
-          RELEASE_TOKEN: ${{ secrets.SMW_RELEASE_TOKEN }}
-          ROMS_TOKEN: ${{ secrets.SMW_ROMS_TOKEN }}
-        run: |
-          for name in ROMS_REPO RELEASE_REPO ROMS_TOKEN RELEASE_TOKEN; do
-            if [ -z "${!name}" ]; then echo "::error::SMW_$name is not set: see the top of this workflow"; exit 1; fi
-          done
-          if [ "$RELEASE_REPO" = "$GITHUB_REPOSITORY" ]; then echo "::error::SMW_RELEASE_REPO is this repository"; exit 1; fi
-          if [ "$(GH_TOKEN="$RELEASE_TOKEN" gh api "repos/$RELEASE_REPO" --jq .private)" != true ]; then
-            echo "::error::$RELEASE_REPO is not private: refusing to publish ROM-derived builds there"; exit 1
-          fi
-          if [ "$(GH_TOKEN="$ROMS_TOKEN" gh api "repos/$ROMS_REPO" --jq .private)" != true ]; then
-            echo "::error::$ROMS_REPO is not private: keep your ROM in a private repository"; exit 1
-          fi
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: The engine
         run: git submodule update --init --recursive --depth 1 snesrecomp
-      - name: Your ROM
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ vars.SMW_ROMS_REPO }}
-          token: ${{ secrets.SMW_ROMS_TOKEN }}
-          path: rom-source
-          persist-credentials: false
       - name: Host tools
         run: |
           sudo apt-get update
@@ -89,19 +63,15 @@ jobs:
         with:
           path: /home/runner/xsdk-gcc
           key: ${{ steps.toolchain.outputs.cache-primary-key }}
-      - name: Recompile, build and package
+      - name: Build and package
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          if [ ! -f rom-source/smw.sfc ]; then echo "::error::no smw.sfc at the root of $ROMS_REPO"; exit 1; fi
-          python3 platform/xbox360/build.py --rom rom-source/smw.sfc --version "$VERSION.0" --jobs 4
-      - name: Publish to the private release repository
+        run: python3 platform/xbox360/build.py --version "$VERSION.0" --jobs 4
+      - name: Publish
         env:
-          GH_TOKEN: ${{ secrets.SMW_RELEASE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release create "xbox360-v$VERSION" platform/xbox360/build/package/*.zip --repo "$RELEASE_REPO" \
-            --title "Super Mario World Xbox 360 $VERSION" --notes "From $GITHUB_REPOSITORY@$GITHUB_SHA. Copy the SuperMarioWorld folder to the console, put smw.sfc into its data folder and start default.xex."
-      - name: Remove the ROM and everything made from it
-        if: always()
-        run: rm -rf rom-source platform/xbox360/build
+          gh release create "xbox360-v$VERSION" platform/xbox360/build/package/*.zip --target "$GITHUB_SHA" \
+            --title "Super Mario World Xbox 360 $VERSION" \
+            --notes "Copy the SuperMarioWorld folder to the console, put your own USA ROM in its data folder as smw.sfc, and start default.xex. No game code or data is included."

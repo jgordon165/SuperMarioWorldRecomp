@@ -5,11 +5,8 @@ name: Xbox 360 checks
 #                Also the picture's shaders on Mesa's software OpenGL: every pixel as the engine draws it
 #   xex          default.xex built without a ROM and uploaded as an artifact: it holds no game code, and interprets the
 #                player's ROM
-#   rom-parity   only when SMW_ROMS_REPO is set: the game itself, recompiled, on both byte orders
 #
-# rom-parity needs, in Settings > Secrets and variables > Actions:
-#   variable SMW_ROMS_REPO   a PRIVATE repository with smw.sfc (USA) at its root
-#   secret   SMW_ROMS_TOKEN  a fine-grained token, Contents: read, on that repository
+# No ROM is used or needed anywhere: the player's goes in the data folder on the console.
 on:
   push:
     branches: ['**']
@@ -69,6 +66,11 @@ jobs:
         run: |
           build/le-recompiled/picture_test build/le-recompiled/shaders random 10000 "$GITHUB_RUN_NUMBER"
           build/le-recompiled/picture_test "$PWD/build/le-recompiled/shaders" cart.sfc 600 --any
+      - name: The same RAM and picture from smw_cpu.c and the engine's own interpreter
+        run: |
+          SMW_ENGINE_INTERPRETER=1 build/le-interpreted/parity cart.sfc 1200 --any > own-le.txt
+          diff <(sed 's/ sound .*//' int-le.txt) <(sed 's/ sound .*//' own-le.txt)
+          build/le-interpreted/cpu_test 20000 "$GITHUB_RUN_NUMBER"   # every opcode, one at a time
       - name: The same RAM and picture from the recompiler and the interpreter
         # (not the sound's samples: recompiled code reaches the sound chip a block at a time, not an instruction)
         run: diff <(sed 's/ sound .*//' int-le.txt) <(sed 's/ sound .*//' rec-le.txt)
@@ -122,59 +124,6 @@ jobs:
           python3 platform/xbox360/tests/xenos_picture.py --shaders build/pc/shaders dumps --pixels 100
       - uses: actions/upload-artifact@v4
         with:
-          name: smw-xbox360-interpreted
-          path: platform/xbox360/build/package/smw-interpreted-*.zip
+          name: smw-xbox360
+          path: platform/xbox360/build/package/smw-*.zip
           if-no-files-found: error
-
-  rom-parity:
-    if: ${{ vars.SMW_ROMS_REPO != '' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 180
-    env:
-      ROMS_REPO: ${{ vars.SMW_ROMS_REPO }}
-    steps:
-      - name: The ROM repository is private
-        env:
-          GH_TOKEN: ${{ secrets.SMW_ROMS_TOKEN }}
-        run: |
-          if [ -z "$GH_TOKEN" ]; then echo "::error::SMW_ROMS_TOKEN is not set: see the top of this workflow"; exit 1; fi
-          if [ "$(gh api "repos/$ROMS_REPO" --jq .private)" != true ]; then
-            echo "::error::$ROMS_REPO is not private: keep your ROM in a private repository"; exit 1
-          fi
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: The engine
-        run: git submodule update --init --recursive --depth 1 snesrecomp
-      - name: Your ROM
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ vars.SMW_ROMS_REPO }}
-          token: ${{ secrets.SMW_ROMS_TOKEN }}
-          path: rom-source
-          persist-credentials: false
-      - name: The PowerPC cross compiler and qemu
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ninja-build g++-powerpc-linux-gnu qemu-user-static \
-            libegl-dev libopengl-dev libgl-dev libegl-mesa0 libgl1-mesa-dri
-      - name: Recompile the game and build it for both
-        run: |
-          python3 platform/xbox360/build.py --generate-only "$RUNNER_TEMP/code" --rom rom-source/smw.sfc
-          gen="-DSMW_GENERATED_DIR=$RUNNER_TEMP/code"
-          cmake -S platform/xbox360 -B "$RUNNER_TEMP/le" -G Ninja "$gen"
-          cmake --build "$RUNNER_TEMP/le" --target parity picture_test
-          cmake -S platform/xbox360 -B "$RUNNER_TEMP/be" -G Ninja "$gen" \
-            -DCMAKE_TOOLCHAIN_FILE="$PWD/platform/xbox360/cmake/ppc-linux-qemu.cmake"
-          cmake --build "$RUNNER_TEMP/be" --target parity
-      - name: The same RAM, picture and sound on both byte orders
-        run: |
-          "$RUNNER_TEMP/le/parity" rom-source/smw.sfc 3600 --recompiled > le.txt
-          qemu-ppc-static "$RUNNER_TEMP/be/parity" rom-source/smw.sfc 3600 --recompiled > be.txt
-          tail -1 le.txt
-          diff le.txt be.txt
-      - name: The GPU's picture of the game - every pixel as the engine draws it
-        run: '"$RUNNER_TEMP/le/picture_test" "$RUNNER_TEMP/le/shaders" rom-source/smw.sfc 7200'
-      - name: Remove the ROM and everything made from it
-        if: always()
-        run: rm -rf rom-source "$RUNNER_TEMP/code" "$RUNNER_TEMP/le" "$RUNNER_TEMP/be"

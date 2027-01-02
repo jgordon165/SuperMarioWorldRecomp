@@ -14,8 +14,7 @@ SuperMarioWorld/
   dashboard.txt      optional: the .xex to go to on leaving, as usb:\Aurora\Aurora.xex
 ```
 
-Nothing plays without `data/smw.sfc`, in either kind of build: the music, graphics and levels are read from it. It is
-checked by SHA-256 (`rom_identity.txt`).
+Nothing plays without `data/smw.sfc`: the whole game is read from it. It is checked by SHA-256 (`rom_identity.txt`).
 
 | Pad | |
 | --- | --- |
@@ -41,47 +40,39 @@ states and on the game; `tests/xenos_picture.py` runs the compiled microcode in 
 
 The game logs its speed in `default.log` every ten seconds for the first five minutes.
 
-## Two kinds of build
+## The processor
 
-| | Program | Holds game code | Made by |
-| --- | --- | --- | --- |
-| interpreted | the ROM's, run by snesrecomp's 65816 interpreter | no | `build.py`; every push (artifact `smw-xbox360-interpreted`) |
-| recompiled | translated to C from your ROM, then compiled | **yes: keep it private** | `build.py --rom smw.sfc`; the release workflow |
+The `.xex` holds none of the game: `smw_cpu.c` runs the program in `data/smw.sfc`. It is a 65816 written for this, as
+snesrecomp's own interpreter models each bus cycle and took the console too long. It reads ROM and work RAM directly,
+goes to the engine for the hardware's registers, and counts time as recompiled code does. On the test cartridge a frame
+takes as much work as the recompiled program's. `tests/cpu_test.c` checks every opcode, in every register width, against
+snesrecomp's from random states.
 
-The recompiled one is the one to play; the interpreted one needs more of the processor.
+`build.py --rom smw.sfc` still recompiles the program into the `.xex`. That one holds the game's code: **keep it to
+yourself**.
 
 ## Building
 
-On Linux or WSL. `setup_xsdk.py` lists the packages it needs, and builds the cross compiler the first time (about an
-hour). `--rom` also needs [Rust](https://rustup.rs).
+On Linux or WSL. `setup_xsdk.py` lists the packages it needs, and builds the cross compiler the first time.
 
 ```
 git submodule update --init --recursive snesrecomp
 python3 platform/xbox360/setup_xsdk.py
-python3 platform/xbox360/build.py --rom path/to/smw.sfc
+python3 platform/xbox360/build.py
 ```
 
-The folder is `platform/xbox360/build/package/SuperMarioWorld`, zipped beside it.
+The folder is `platform/xbox360/build/package/SuperMarioWorld`, zipped beside it. `--rom` also needs
+[Rust](https://rustup.rs).
 
 ## The pipeline
 
 `.github/workflows/xbox360.yml` runs on every push that touches the game, the engine or this port. It needs no ROM:
 `tests/make_cart.py` writes an original test cartridge, and `tests/parity.c` plays it on a PC and on big-endian PowerPC
 (the console's byte order, under qemu), interpreted and recompiled, and compares work RAM, picture and sound. Then it
-builds the interpreted `.xex`.
+builds the `.xex`, as the artifact `smw-xbox360`.
 
-`.github/workflows/xbox360-release.yml` recompiles your ROM and publishes the result to a private repository. Once:
-
-1. Make two **private** repositories, say `smw-roms` and `smw-builds`. Put `smw.sfc` at the root of the first, and give
-   the second a first commit (a README).
-2. Make two fine-grained tokens: one with Contents read on the ROM repository, one with Contents read and write on the
-   builds repository.
-3. In this repository, Settings > Secrets and variables > Actions, add the variables `SMW_ROMS_REPO` and
-   `SMW_RELEASE_REPO` (as `name/smw-roms`) and the secrets `SMW_ROMS_TOKEN` and `SMW_RELEASE_TOKEN`.
-4. Push a tag `xbox360-v0.1.0`, or run "Xbox 360 release" by hand with a version.
-
-The workflow refuses repositories that are not private, never uploads the ROM or anything made from it here, and removes
-both at the end. With `SMW_ROMS_REPO` set, `xbox360.yml` also plays the real game on both byte orders.
+`.github/workflows/xbox360-release.yml` builds the same and publishes it as a release of this repository: run "Xbox 360
+release" by hand with a version, or push a tag `xbox360-v0.1.0`. There is nothing to set up, and no ROM is used.
 
 ## Files
 
@@ -93,5 +84,6 @@ both at the end. With `SMW_ROMS_REPO` set, `xbox360.yml` also plays the real gam
 | `smw_host.c` | ROM, frames, sound and saves, for any frontend that owns its loop; the tests use it too |
 | `engine_sources.cmake` | what is taken from `snesrecomp/` and `src/` |
 | `compat/SDL.h`, `sdl_xbox360.c` | the few SDL calls the engine makes, without SDL |
+| `smw_cpu.c`, `smw_cpu_ops.h` | the 65816 |
 | `host_stubs.c`, `gen_none.c` | desktop features left out; the entry points when there is no recompiled program |
 | `tests/` | the checks; `cart_cfg/` is the recompiler's config for the test cartridge |
